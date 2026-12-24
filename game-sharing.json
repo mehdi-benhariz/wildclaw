@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 2,
+  "title": "Wildclaw: Shardbound",
+  "description": "Roam a cinematic sci-fi arena, experiment with an arc blade, tether cable, stasis field, and kinetic grip, and disperse compact waves of shardlings.",
+  "defaultCaptions": {
+    "x": "I pulled a shardling into an arc-blade chain, froze the next, and flung a third through the pack. Wildclaw: Shardbound, playable in your browser.",
+    "facebook": "Wildclaw: Shardbound is a browser 3D arena sandbox about tiny monsters, big ability combinations, tether pulls, stasis fields, and kinetic throws.",
+    "reddit": "Wildclaw: Shardbound, an offline browser 3D arena hunt where you mix an arc blade, cable tether, stasis, and telekinesis against compact waves",
+    "discord": "Try Wildclaw: Shardbound: pull tiny shardlings into your blade arc, freeze them, then fling them through the pack."
+  },
+  "assets": { "og": "assets/share/og-shardbound.png", "favicon": "assets/share/favicon-shardbound.png" }
+}
