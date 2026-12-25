@@ -1,15 +1,16 @@
 class_name Weapons
 ## The six shard weapons. All share the hunter's stances; speed, reach and rules make them differ.
 ## The saber, daggers, hammer, estoc and shield are scans of real ones; the crossbow and the ring blade are shaped and wear real steel and wood.
+## daze: the chance that a light hit leaves a small beast reeling; charged hits have 2.5 times that.
 ## light / heavy / level: damage of a light hit, a charged hit, and what each charge level adds.
 
 const LIST := [
-	{id = "saber", name = "Tide Saber", color = "#35e9ff", note = "Balanced. The third hit of a combo cuts deeper.", light = 28.0, heavy = 52.0, level = 14.0, speed = 1.0, lunge = 1.0, base = 0.42, tip = 1.64, reach = 0.42, ranged = false},
-	{id = "fangs", name = "Twin Fangs", color = "#c77dff", note = "Very fast. Each hit cools your powers down.", light = 15.0, heavy = 34.0, level = 11.0, speed = 1.65, lunge = 1.35, base = 0.2, tip = 1.05, reach = 0.5, ranged = false},
-	{id = "maul", name = "Quake Maul", color = "#ffb14a", note = "Slow. Every blow shakes the ground and staggers.", light = 46.0, heavy = 84.0, level = 26.0, speed = 0.7, lunge = 1.1, base = 0.7, tip = 1.5, reach = 0.7, ranged = false},
-	{id = "arc", name = "Arc Caster", color = "#7dff9b", note = "Fires bolts. Charge for a shot that pierces.", light = 15.0, heavy = 40.0, level = 22.0, speed = 1.25, lunge = -0.35, base = 0.3, tip = 1.2, reach = 0.0, ranged = true},
-	{id = "moon", name = "Moon Disc", color = "#dfe8ff", note = "Cuts going out and coming back. Hold to make it hover.", light = 15.0, heavy = 11.0, level = 4.0, speed = 1.05, lunge = 0.2, base = 0.1, tip = 1.0, reach = 0.4, ranged = true, opener = "sweep"},
-	{id = "aegis", name = "Shield and Spike", color = "#ff8fb0", note = "Hold to block. Raise it just in time to turn the blow back.", light = 20.0, heavy = 34.0, level = 0.0, speed = 1.0, lunge = 1.0, base = 0.3, tip = 1.45, reach = 0.4, ranged = false, opener = "poke"},
+	{id = "saber", name = "Tide Saber", color = "#35e9ff", note = "Balanced. The third hit of a combo cuts deeper.", light = 28.0, heavy = 52.0, level = 14.0, daze = 0.38, speed = 1.0, lunge = 1.0, base = 0.42, tip = 1.64, reach = 0.42, ranged = false},
+	{id = "fangs", name = "Twin Fangs", color = "#c77dff", note = "Very fast. Each hit cools your powers down.", light = 15.0, heavy = 34.0, level = 11.0, daze = 0.22, speed = 1.65, lunge = 1.35, base = 0.2, tip = 1.05, reach = 0.5, ranged = false},
+	{id = "maul", name = "Quake Maul", color = "#ffb14a", note = "Slow. Every blow shakes the ground and staggers.", light = 46.0, heavy = 84.0, level = 26.0, daze = 0.70, speed = 0.7, lunge = 1.1, base = 0.7, tip = 1.5, reach = 0.7, ranged = false},
+	{id = "arc", name = "Arc Caster", color = "#7dff9b", note = "Bolts curve to the marked beast. Charge for a shot that pierces.", light = 15.0, heavy = 40.0, level = 22.0, daze = 0.30, speed = 1.25, lunge = -0.35, base = 0.3, tip = 1.2, reach = 0.0, ranged = true},
+	{id = "moon", name = "Moon Disc", color = "#dfe8ff", note = "Cuts going out and coming back. Hold to make it hover.", light = 15.0, heavy = 11.0, level = 4.0, daze = 0.20, speed = 1.05, lunge = 0.2, base = 0.1, tip = 1.0, reach = 0.4, ranged = true, opener = "sweep"},
+	{id = "aegis", name = "Shield and Spike", color = "#ff8fb0", note = "Hold to block. Raise it just in time to turn the blow back.", light = 20.0, heavy = 34.0, level = 0.0, daze = 0.40, speed = 1.0, lunge = 1.0, base = 0.3, tip = 1.45, reach = 0.4, ranged = false, opener = "poke"},
 ]
 
 ## Mesh in baked/weapons, a photo set per surface, and where along it the glow begins and is full.

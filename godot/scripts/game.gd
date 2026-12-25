@@ -35,6 +35,9 @@ var powers := Powers.new()
 var mode := "title"      # title, playing, boon, paused, ended
 var monsters: Array[Shardling] = []
 var locked: Shardling
+## With a ranged weapon: the enemy a shot will go for (or null), and the exact point it is sent to. The display shows both.
+var focus: Shardling
+var aim_point := Vector3.ZERO
 var boons := {}
 var wave := 0
 var endless := false
@@ -75,6 +78,8 @@ var _tracks := {}
 var _grass: Array[ShaderMaterial] = []
 var _warm: Node3D
 var _warm_frames := 12
+## Scales the chance to daze. The tests turn it off where luck would get in the way.
+var daze_luck := 1.0
 ## Set by the benchmark and the tests to drive the hunter without a keyboard.
 var bot: Callable
 
@@ -177,7 +182,7 @@ func _capture(on: bool) -> void:
 func start() -> void:
 	get_tree().paused = false
 	wave = 0; score = 0; kills = 0; combo = 0; peak = 0; run_time = 0.0; resonance = 0.0; flow_t = 0.0
-	_wave_delay = 0.0; _grace = 0.0; _freeze = 0.0; _hits = 0; _crit = false; endless = false; locked = null
+	_wave_delay = 0.0; _grace = 0.0; _freeze = 0.0; _hits = 0; _crit = false; endless = false; locked = null; focus = null
 	_music.stream_paused = false
 	boons.clear(); hunter.mods = Boons.BASE.duplicate(); hunter.equip(0)
 	shots.clear(); powers.reset(); fx.clear(); _slow_until = 0; Engine.time_scale = 1.0
@@ -276,6 +281,7 @@ func aim_flat() -> Vector3: return Vector3(sin(cam.yaw), 0, cos(cam.yaw))
 ## The enemy that powers act on: the locked one, or the best match for where the camera looks.
 func target() -> Shardling:
 	if is_instance_valid(locked) and locked.alive: return locked
+	if hunter.arms.ranged and is_instance_valid(focus) and focus.alive: return focus
 	var best: Shardling = null; var top := -INF; var eye := cam.global_position; var f := -cam.global_basis.z
 	for m in monsters:
 		if not m.alive or m.state == "held": continue
@@ -287,17 +293,46 @@ func target() -> Shardling:
 
 ## Direction to turn an attack toward, or zero when nothing sensible is near.
 func assist(dir: Vector3) -> Vector3:
-	var ranged: bool = hunter.arms.ranged; var far := 28.0 if ranged else 5.0
+	if hunter.arms.ranged: return _flat(aim_point - hunter.pos)
+	var far := 5.0
 	if is_instance_valid(locked) and locked.alive and locked.pos.distance_to(hunter.pos) < far + locked.radius: return _flat(locked.pos - hunter.pos)
-	var want := aim_flat() if ranged or dir.length_squared() < 0.01 else dir.normalized()
-	var best := aim_flat() if ranged else Vector3.ZERO; var top := -INF
+	var want := aim_flat() if dir.length_squared() < 0.01 else dir.normalized()
+	var best := Vector3.ZERO; var top := -INF
 	for m in monsters:
 		if not m.alive: continue
 		var d := _flat(m.pos - hunter.pos); var gap := m.pos.distance_to(hunter.pos) - m.radius; var facing := d.dot(want)
-		if gap > far or facing < (0.88 if ranged else 0.1) and gap > (0.0 if ranged else 1.6): continue
-		var s := facing - gap * (0.02 if ranged else 0.25)
+		if gap > far or facing < 0.1 and gap > 1.6: continue
+		var s := facing - gap * 0.25
 		if s > top: top = s; best = d
 	return best
+
+func muzzle() -> Vector3: return hunter.pos + Vector3.UP * 1.25
+
+## Picks what a ranged weapon points at: the locked enemy, else the one nearest the crosshair that no rock hides,
+## else whatever the crosshair itself lies on.
+func _take_aim() -> void:
+	# It clings to its choice, hardest while a shot is being readied.
+	var was := focus; focus = null; var hold := 0.25 if hunter.state in ["charge", "attack"] else 0.07
+	if not hunter.arms.ranged: return
+	var far := 28.0 if hunter.arms.id == "arc" else Shots.DISC_RANGE + 2.0
+	var eye := cam.global_position; var view := cam.global_basis.inverse(); var found := []
+	for m in monsters:
+		if not m.alive or m.pos.distance_to(hunter.pos) > far + m.radius: continue
+		var v := view * (m.aim - eye); var side := absf(atan2(v.x, -v.z))
+		if m == locked: found.append([-1.0, m])
+		elif side < 0.5: found.append([side + absf(atan2(v.y, -v.z)) * 0.35 + m.pos.distance_to(hunter.pos) * 0.008 - (hold if is_instance_valid(was) and m == was else 0.0), m])
+	found.sort_custom(func(a, b): return a[0] < b[0])
+	for f in found: if f[1] == locked or _clear(muzzle(), f[1].aim): focus = f[1]; break
+	if focus: aim_point = focus.aim; return
+	var d := -cam.global_basis.z; var t := eye.distance_to(hunter.pos) + 1.5
+	while t < 34.0 and not Arena.blocks(eye + d * t): t += 0.5
+	aim_point = eye + d * t
+	if _flat(aim_point - hunter.pos).dot(aim_flat()) < 0.7: aim_point = muzzle() + aim_flat() * 12.0
+
+func _clear(from: Vector3, to: Vector3) -> bool:
+	var n := ceili(from.distance_to(to) / 0.8)
+	for i in range(1, n): if Arena.blocks(from.lerp(to, float(i) / n)): return false
+	return true
 
 func _flat(v: Vector3) -> Vector3:
 	v.y = 0.0
@@ -318,6 +353,7 @@ func _cycle_lock() -> void:
 func deal(m: Shardling, amount: float, color: Color, source: String, push := Vector3.ZERO) -> void:
 	if not m.alive: return
 	var mods: Dictionary = hunter.mods; var direct := source in ["blade", "shot", "returned"]; var big := false
+	var heavy: bool = amount >= hunter.arms.heavy * 0.9 and hunter.arms.heavy > hunter.arms.light
 	if direct:
 		amount *= mods.damage * (1.0 + minf(0.4, combo * mods.momentum))
 		if _crit: _crit = false; amount *= 2.0; big = true; sfx("hitVital")
@@ -337,10 +373,17 @@ func deal(m: Shardling, amount: float, color: Color, source: String, push := Vec
 		m.stagger(push, 0.6)
 		blast(m.pos, 3.0 * mods.shatter, 18.0 * mods.shatter, Color("#8eeaff"), 4.0, m)
 	elif push != Vector3.ZERO: m.stagger(push, 0.55 if push.length() >= 6.0 else 0.3)
+	if direct and not dead and not shattered: _try_daze(m, source, heavy)
 	if direct:
 		_hits += 1
 		if mods.chain and _hits % 4 == 0: _chain(m)
 	if dead: _killed(m, color)
+
+## Some blows leave a small beast reeling, which also breaks off its attack. Big ones shrug most of them off; elders all.
+func _try_daze(m: Shardling, source: String, heavy: bool) -> void:
+	var chance: float = 1.0 if source == "returned" else hunter.arms.daze * (2.5 if heavy else 1.0)
+	chance *= {tide = 0.7, cinder = 1.2}.get(m.kind, 1.0) * (0.4 if m.elite else 1.0) * daze_luck
+	if randf() < chance and m.daze(1.6 if heavy else 1.1): sfx("hitVital", 0.8); fx.ring(m.aim, m.radius + 0.6, Color("#ffe27a"))
 
 ## What gets through an elder's ward. Knowing the trick is far quicker than wearing it down.
 func _against_ward(m: Shardling, amount: float, source: String, direct: bool) -> float:
@@ -538,21 +581,13 @@ func _resolve_blade() -> void:
 func _throw_moon(amount: float, heavy: bool) -> void:
 	if shots.discs.size() >= 2: shots.recall_discs(); sfx("whoosh", 1.4); return
 	var at := hunter.pos + Vector3.UP * 1.15 + Vector3(sin(hunter.heading), 0, cos(hunter.heading)) * 0.7
-	shots.throw_disc(at, _seek(at, Shots.DISC_RANGE + 2.0, 0.9), amount, heavy, 0.9 + hunter.swing_level * 0.3); sfx("whoosh", 1.2)
-
-## Straight ahead, bent toward an enemy that is nearly there anyway.
-func _seek(at: Vector3, far: float, best: float) -> Vector3:
-	var ahead := Vector3(sin(hunter.heading), 0, cos(hunter.heading)); var dir := ahead
-	for m in monsters:
-		var to := m.aim - at
-		if m.alive and to.length() < far and to.normalized().dot(ahead) > best: best = to.normalized().dot(ahead); dir = to.normalized()
-	return dir
+	shots.throw_disc(at, (aim_point - at).normalized(), amount, heavy, 0.9 + hunter.swing_level * 0.3); sfx("whoosh", 1.2)
 
 func _fire_bolt(amount: float, heavy: bool) -> void:
 	var at := hunter.pos + Vector3.UP * 1.25 + Vector3(sin(hunter.heading), 0, cos(hunter.heading)) * 0.7
-	var dir := _seek(at, 30.0, 0.93)
+	var dir := (aim_point - at).normalized()
 	if heavy: fx.explode(at + dir * 0.4, 0.9 + hunter.swing_level * 0.3, Color(hunter.arms.color)); fx.dust(hunter.pos, 6)
-	shots.fire(at, dir * (46.0 if heavy else 36.0), Color(hunter.arms.color), 0.26 if heavy else 0.13, {damage = amount, pierce = 1 + hunter.swing_level * 2 if heavy else 0, life = 0.9})
+	shots.fire(at, dir * (46.0 if heavy else 36.0), Color(hunter.arms.color), 0.26 if heavy else 0.13, {damage = amount, pierce = 1 + hunter.swing_level * 2 if heavy else 0, life = 0.9, mark = focus})
 	sfx("volley" if heavy else "zip", 1.5); cam.shake(0.15 if heavy else 0.05)
 
 # ── frame loops ────────────────────────────────────────────────────────
@@ -591,7 +626,7 @@ func _physics_process(dt: float) -> void:
 		_kept.clear()
 		run_time += dt; _grace = maxf(0.0, _grace - dt); _combo_t = maxf(0.0, _combo_t - dt); flow_t = maxf(0.0, flow_t - dt)
 		if _combo_t <= 0.0: combo = 0
-		input.aim = assist(input.dir)
+		_take_aim(); input.aim = assist(input.dir)
 	move_dir = input.dir
 	hunter.step(dt, input)
 	fx.charge(hunter.pos, hunter.charge_level if hunter.state == "charge" else 0, Color(hunter.arms.color), dt)
@@ -721,6 +756,7 @@ func _process(dt: float) -> void:
 	var stick := Vector2(Input.get_joy_axis(0, JOY_AXIS_RIGHT_X), Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y) * (-1 if Prefs.data.invert_y else 1))
 	if stick.length() > 0.15 and mode == "playing": cam.add_look(stick * stick.length() * 1100.0 * dt)
 	var t: Shardling = locked if mode == "playing" and is_instance_valid(locked) and locked.alive else null
+	if t == null and mode == "playing" and hunter.arms.ranged and hunter.state in ["attack", "charge"] and is_instance_valid(focus) and Prefs.data.auto_camera and not bot: cam.lean(dt, focus.position)
 	var at := hunter.get_global_transform_interpolated().origin
 	var roomy := 26.0
 	for m in monsters: if m.alive: roomy = minf(roomy, m.pos.distance_to(at) * (0.4 if m.boss else 1.0))

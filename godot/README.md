@@ -135,7 +135,7 @@ grey means step 3 was skipped.
 
 | To change | Edit |
 | --- | --- |
-| Weapon damage, speed, reach | `scripts/weapons.gd` |
+| Weapon damage, speed, reach, chance to daze | `scripts/weapons.gd` |
 | Powers and their cooldowns | `scripts/powers.gd` |
 | Upgrades | `scripts/boons.gd` |
 | Enemies and the boss | `scripts/shardling.gd` (numbers in `KINDS`) |

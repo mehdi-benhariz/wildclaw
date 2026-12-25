@@ -25,6 +25,11 @@ func _ready() -> void:
 func add_look(v: Vector2) -> void: _look += v
 func shake(a: float) -> void: _trauma = minf(1.0, _trauma + a)
 
+## Drift toward something being shot at, unless the player is steering.
+func lean(dt: float, at: Vector3) -> void:
+	var d := at - global_position
+	if _rested > 0.25: yaw = lerp_angle(yaw, atan2(d.x, d.z), 1.0 - exp(-2.5 * dt))
+
 func snap(target: Vector3, y: float) -> void:
 	yaw = y; pitch = 0.2; _focus = target; _look_at = Vector3.ZERO; _dist = 5.8; _boom = 5.8; _boom_v = 0.0; _floor = Arena.height(target.x, target.z)
 

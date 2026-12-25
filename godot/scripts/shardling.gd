@@ -1,6 +1,6 @@
 class_name Shardling
 extends Node3D
-## Every enemy. States: free, windup, strike, stagger, stasis, held, thrown, tethered, stunned, fuse, dead.
+## Every enemy. States: free, windup, strike, stagger, stasis, held, thrown, tethered, stunned, dazed, fuse, dead.
 ## An attack is always announced: the body coils and a mark spreads on the ground before anything can hurt.
 
 signal struck(from: Shardling, damage: float)
@@ -50,6 +50,7 @@ var ward_t := 0.0
 var phase := 0           # boss: how many summons have happened
 var hurt_t := 0.0        # drives the hit flash and the health bar
 var burning := 0.0
+var _steady := 0.0       # after a daze: seconds until it can be dazed again
 var _dir := Vector3.BACK
 var _bob := randf() * TAU
 var _phase := randf() * TAU
@@ -131,7 +132,7 @@ func _enter(s: String, t := 0.0) -> void:
 	if state == "stasis" and s != "stasis": _thaw()
 	if s == "dead" and Fx.I: _perish()
 	state = s; state_t = t
-	_mark.visible = s == "windup"; _ring.visible = s in ["stasis", "held", "stunned"]
+	_mark.visible = s == "windup"; _ring.visible = s in ["stasis", "held", "stunned", "dazed"]
 	if s != "strike": _landed = false
 
 ## Returns true when this blow finished it.
@@ -158,10 +159,18 @@ func drop_ward() -> void:
 func stun(seconds: float) -> void:
 	velocity = Vector3.ZERO; _enter("stunned", seconds); _ring_color = Color("#ffe27a"); _ring.position.y = height * 1.12
 
+## Left reeling by a blow: whatever it was doing stops. Then it keeps its feet for a while, so it cannot be locked down.
+func daze(seconds: float) -> bool:
+	if boss or not alive or _steady > 0.0 or state not in ["free", "windup", "strike", "stagger"]: return false
+	_steady = seconds + 1.8; velocity *= 0.5; _enter("dazed", seconds); cooldown = maxf(cooldown, 0.6)
+	_ring_color = Color("#ffe27a"); _ring.position.y = height * 1.12
+	return true
+
 ## Knock it back. A light knock never stops an attack that has begun; only a strong one (half a second or more) does.
 func stagger(push: Vector3, seconds: float) -> void:
 	if boss or not alive or state in ["held", "thrown"]: return
 	velocity = push / (1.8 if elite else 1.0)
+	if state == "dazed" and seconds <= state_t: velocity *= 0.4; return
 	if threatening and (seconds < 0.5 and seconds > 0.25 or elite and seconds < 0.6): velocity = Vector3.ZERO; return
 	_enter("stagger", seconds); cooldown = maxf(cooldown, 0.7 if seconds >= 0.5 else 0.15)
 
@@ -194,7 +203,7 @@ func _show_mark(k: float) -> void:
 ## `may_attack` is the game's limit on how many enemies attack at once.
 func step(dt: float, player: Vector3, time: float, may_attack: bool) -> void:
 	if state == "dead": return
-	state_t = maxf(0.0, state_t - dt); cooldown = maxf(0.0, cooldown - dt); hurt_t = maxf(0.0, hurt_t - dt * 0.35)
+	state_t = maxf(0.0, state_t - dt); cooldown = maxf(0.0, cooldown - dt); hurt_t = maxf(0.0, hurt_t - dt * 0.35); _steady = maxf(0.0, _steady - dt)
 	if boss and not ward and ward_t > 0.0 and state != "stunned":
 		ward_t -= dt
 		if ward_t <= 0.0 and not Arena.in_lake(pos): raise_ward()
@@ -207,10 +216,11 @@ func step(dt: float, player: Vector3, time: float, may_attack: bool) -> void:
 	var tilt := 0.0; var lift := 0.0
 	var gap := dist - (radius if boss else 0.0)
 	match state:
-		"stasis", "stunned", "stagger":
+		"stasis", "stunned", "dazed", "stagger":
 			pos += velocity * dt; velocity *= exp(-6.0 * dt)
 			if state == "stasis": pose = _pose
 			elif state == "stunned": tilt = sin(_bob * 2.0) * 0.08; pose = Vector3(1.06, 0.88, 1.0)
+			elif state == "dazed": tilt = -0.1 + sin(_bob * 3.0) * 0.12; pose = Vector3(1.05, 0.86, 1.0)
 			else: tilt = -0.25
 			if state_t <= 0.0: _enter("free")
 		"held": lift = 1.1 + sin(_bob * 0.8 + _phase) * 0.12; rotation.y += dt * 2.7
@@ -312,6 +322,11 @@ func _process(dt: float) -> void:
 	Fx.paint(_shade, Color.BLACK, Vector4(0, clampf(1.0 - _lift, 0.25, 1.0), 0, 0))
 	_glow.rotation.y = t * 1.6; _glow_mat.albedo_color.a = 0.55 + 0.4 * _heat
 	if _ring.visible: Fx.paint(_ring, _ring_color, Vector4(1, 0.9, t * 2.0, 0))
+	_body.rotation.z = lerpf(_body.rotation.z, sin(t * 7.0 + _phase) * 0.16 if state == "dazed" else 0.0, calm)
+	if state in ["dazed", "stunned"]:
+		# Stars circle its head.
+		for i in 3:
+			if randf() < dt * 30.0: var a := t * 6.0 + i * TAU / 3.0; fx.emit("ember", pos + Vector3(cos(a) * radius, height * 1.12 + _lift, sin(a) * radius), Vector3.ZERO, Color("#ffe27a"), 0.11 * maxf(1.0, height * 0.6), 0.3)
 	if state == "held" and randf() < dt * 40.0: fx.emit("stone", pos + Vector3(randf_range(-1, 1), 0.1, randf_range(-1, 1)), Vector3(0, 8.0, 0), Color(0.45, 0.4, 0.34, 0.0), 0.1, 0.7)
 	if state == "windup" and (spec.dash <= 0.0 or move in ["volley", "meteor", "tide", "geyser"]):
 		# Power gathers at the mouth: a swelling light that draws sparks in.

@@ -18,7 +18,7 @@ func run(seconds: float, input := {}) -> void:
 		if game._freeze <= 0.0: plan = {dir = input.get("dir", Vector3.ZERO), heavy_held = input.get("heavy_held", false), sprint = input.get("sprint", false)}
 
 func fresh() -> void:
-	game.start(); game.cam.follow(DT, h.pos, null, 20.0, false, 0.0)
+	game.daze_luck = 0.0; game.start(); game.cam.follow(DT, h.pos, null, 20.0, false, 0.0)
 
 ## An otherwise empty arena with these enemies standing at the given distances straight ahead, unable to attack.
 func only(list: Array) -> Array:
@@ -42,7 +42,7 @@ func _initialize() -> void:
 	game.set_physics_process(false); game.set_process(false)
 	game.bot = func(i: Dictionary): for k in plan: i[k] = plan[k]
 	h = game.hunter
-	_weapons(); _powers(); _defence(); _enemies(); _boss(); _elders(); _flow()
+	_weapons(); _powers(); _defence(); _enemies(); _daze(); _boss(); _elders(); _flow()
 	print("FAILED: %d" % failed if failed else "ALL PASSED")
 	quit(1 if failed else 0)
 
@@ -65,6 +65,15 @@ func _weapons() -> void:
 	for o in line: o.hp = 500.0; o.state = "tethered"
 	run(1.9, {heavy = true, heavy_held = true}); run(1.0)
 	check(line[0].hp < 500.0 and line[1].hp < 500.0, "a charged bolt pierces")
+	# Aiming the Arc Caster
+	var two := only([["moss", 12.0, 3.0], ["moss", 9.0, -9.0]]); h.equip(3); for o in two: o.hp = 500.0; o.state = "tethered"
+	run(0.05); check(game.focus == two[0], "it marks the beast nearest the crosshair")
+	run(1.0, {attack = true}); check(two[0].hp < 500.0 and two[1].hp == 500.0, "and hits it, though the camera looks past it")
+	game.locked = two[1]; run(0.05); check(game.focus == two[1], "a lock comes first"); run(1.0, {attack = true}); check(two[1].hp < 500.0, "and is hit"); game.locked = null
+	run(0.6); two[0].hp = 500.0; run(0.25, {attack = true})
+	for i in 40: two[0].pos.x += 0.06; run(DT)
+	check(two[0].hp < 500.0, "a bolt follows a beast that moves")
+	only([]); h.equip(3); run(0.05); check(game.focus == null and game._flat(game.aim_point - h.pos).dot(game.aim_flat()) > 0.95, "with nobody there it aims where the camera looks")
 	# Moon Disc
 	var row := only([["moss", 4.0], ["moss", 7.0], ["moss", 10.0]]); h.equip(4)
 	for o in row: o.hp = 500.0; o.state = "tethered"
@@ -170,6 +179,20 @@ func _enemies() -> void:
 	var apart := INF
 	for i in 5: for j in range(i + 1, 5): apart = minf(apart, pack[i].pos.distance_to(pack[j].pos))
 	check(apart > 0.6, "bodies do not overlap (%.2f m)" % apart)
+
+func _daze() -> void:
+	print("dazed")
+	var m: Shardling = only([["moss", 3.0]])[0]; m.hp = 9999.0; m._enter("windup", 0.5); game.daze_luck = 99.0
+	game.deal(m, 5.0, Color.WHITE, "blade", Vector3.FORWARD * 3.0); check(m.state == "dazed" and not m.threatening, "a hit can break off an attack (%s)" % m.state)
+	game.deal(m, 5.0, Color.WHITE, "blade", Vector3.FORWARD * 3.0); check(m.state == "dazed", "more hits do not wake it")
+	run(1.3); check(m.state == "free", "it recovers (%s)" % m.state)
+	game.deal(m, 5.0, Color.WHITE, "blade"); check(m.state != "dazed", "and cannot be dazed again at once")
+	run(3.0); game.deal(m, 5.0, Color.WHITE, "burn"); check(m.state != "dazed", "fire does not daze")
+	game.deal(m, 5.0, Color.WHITE, "blade"); check(m.state == "dazed", "later it can be")
+	var b: Shardling = only([["boss", 6.0]])[0]; game.daze_luck = 99.0; b._enter("windup", 0.5); game.deal(b, 5.0, Color.WHITE, "blade", Vector3.FORWARD * 9.0); check(b.state == "windup", "elders shrug it off")
+	m = only([["moss", 3.0]])[0]; m.hp = 1e9; game.daze_luck = 1.0; h.equip(0); var n := 0
+	for i in 2000: m._steady = 0.0; m._enter("free"); game.deal(m, 5.0, Color.WHITE, "blade"); n += int(m.state == "dazed")
+	check(n > 660 and n < 860, "well over a third of light saber hits do it (%d of 2000)" % n); game.daze_luck = 0.0
 
 func _boss() -> void:
 	var b: Shardling = only([["boss", 9.0]])[0]

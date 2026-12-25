@@ -9,7 +9,10 @@ func check(ok: bool, what: String) -> void:
 	print("  ok   " if ok else "  FAIL ", what)
 	if not ok: failed += 1
 
-func frames(n: int) -> void: for i in n: await physics_frame
+## On a busy computer several physics steps share one drawn frame, and keys arrive only between those, so wait for one too.
+func frames(n: int) -> void:
+	await process_frame
+	for i in n: await physics_frame
 
 func key(k: Key, down: bool) -> void:
 	var e := InputEventKey.new(); e.physical_keycode = k; e.keycode = k; e.pressed = down; Input.parse_input_event(e)
@@ -51,6 +54,8 @@ func _initialize() -> void:
 		calm(); game.monsters[0].pos = h.pos + game.aim_flat() * 6.0; await tap(p[1])
 		check(game.powers.left[p[0]] > 0.0, "%s works from its key" % p[0]); await frames(70)
 	game.resonance = 100.0; await tap(KEY_X); check(game.powers.storm_t > 0.0, "X unleashes the storm")
+	# The storm would go on killing whatever Tab picks.
+	game.powers.reset(); calm()
 	if game.alive() == 0: game.spawn("moss", h.pos + Vector3(0, 0, -6))
 	await tap(KEY_TAB); check(game.locked != null, "Tab locks on")
 	key(KEY_TAB, true); await frames(30); key(KEY_TAB, false); await frames(2); check(game.locked == null, "holding Tab lets go")

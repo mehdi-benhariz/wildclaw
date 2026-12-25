@@ -11,7 +11,9 @@ const HELP := [
 ]
 const TIPS := [
 	"Dodge just as a blow lands to slow time. Your next hit then strikes twice as hard.",
+	"A hit may leave a shardling reeling and break off its attack. Charged hits do it most.",
 	"Freeze a shardling, then hit it: it shatters and wounds its neighbours.",
+	"With the Arc Caster, brackets show the beast your bolt will go for. Turn to pick another, or lock on.",
 	"Swing a melee weapon at an orb to send it back.",
 	"Cinderbits explode when they die. Finish them inside a crowd.",
 	"Raise the shield just before a blow lands to turn it back on its owner.",

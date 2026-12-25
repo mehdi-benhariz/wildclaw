@@ -10,6 +10,8 @@ var numbers := []        # {at, text, color, t, x}
 var font: Font
 var bold: Font
 var _hp := 150.0
+var _aim_at := Vector2.ZERO
+var _aim_r := 11.0
 
 func number(at: Vector3, text: String, color: Color, big := false) -> void:
 	if numbers.size() > 24: numbers.pop_front()
@@ -34,6 +36,33 @@ func _bar(r: Rect2, k: float, color: Color, ghost := 0.0) -> void:
 	draw_rect(r.grow(2), INK)
 	if ghost > k: draw_rect(Rect2(r.position, Vector2(r.size.x * clampf(ghost, 0, 1), r.size.y)), Color(1, 0.85, 0.7, 0.65))
 	draw_rect(Rect2(r.position, Vector2(r.size.x * clampf(k, 0, 1), r.size.y)), color)
+
+## For ranged weapons: a crosshair that slides onto the beast the next shot goes for, and the path of that shot.
+func _aim(cam: Camera3D) -> void:
+	var h: Hunter = game.hunter; var f: Shardling = game.focus if is_instance_valid(game.focus) and game.focus.alive else null
+	var spot: Vector3 = f.get_global_transform_interpolated().origin + Vector3.UP * (f.aim.y - f.pos.y) if f else game.aim_point
+	if cam.is_position_behind(spot): return
+	var to := cam.unproject_position(spot); var want := 11.0
+	if f: want = clampf(cam.unproject_position(spot + cam.global_basis.x * f.height * 0.55).distance_to(to), 16.0, 170.0)
+	var k := 1.0 - exp(-18.0 * get_process_delta_time())
+	_aim_at = to if _aim_at == Vector2.ZERO else _aim_at.lerp(to, k); _aim_r = lerpf(_aim_r, want, k)
+	var busy := h.state in ["charge", "attack"]
+	var c := Color.WHITE if f == null else Color("#ffd36b") if game.locked == f else Color(h.arms.color).lerp(Color.WHITE, 0.15)
+	# The path, in dashes that thin out with distance.
+	var from: Vector3 = h.get_global_transform_interpolated().origin + Vector3.UP * 1.25; var n := clampi(int(from.distance_to(spot) * 1.2), 4, 26)
+	for i in range(1, n):
+		var a := from.lerp(spot, (i + 0.0) / n); var b := from.lerp(spot, (i + 0.45) / n)
+		if not cam.is_position_behind(a) and not cam.is_position_behind(b): draw_line(cam.unproject_position(a), cam.unproject_position(b), Color(c, 0.9 if busy else 0.5), lerpf(4.0, 2.0, float(i) / n), true)
+	for pass_i in 2:
+		var ink := Color(0, 0, 0, 0.55) if pass_i == 0 else c; var w := 5.0 if pass_i == 0 else 2.5
+		if f:
+			# Corner brackets, which close in as a shot charges.
+			var r := _aim_r * (1.0 - 0.25 * h.charge_progress); var e := maxf(6.0, r * 0.35)
+			for s: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+				var q := _aim_at + s * r; draw_polyline([q - Vector2(s.x * e, 0), q, q - Vector2(0, s.y * e)], ink, w, true)
+		else:
+			for s: Vector2 in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]: draw_line(_aim_at + s * 6.0, _aim_at + s * 14.0, ink, w, true)
+		draw_circle(_aim_at, 3.5 if pass_i == 0 else 2.2, ink)
 
 func _draw() -> void:
 	if game == null: return
@@ -135,6 +164,7 @@ func _world() -> void:
 			var d := (mid - p if behind else p - mid).normalized()
 			var e := mid + d * Vector2(size.x * 0.42, size.y * 0.36); var s := d.orthogonal() * 9.0
 			draw_colored_polygon([e + d * 16, e + s, e - s], Color("#ff5a4e") if m.threatening else Color(1, 1, 1, 0.45))
+	if game.mode == "playing" and game.hunter.arms.ranged: _aim(cam)
 	for n in numbers:
 		if cam.is_position_behind(n.at): continue
 		var a := clampf((0.8 - n.t) * 3.0, 0, 1)

@@ -51,7 +51,7 @@ func clear() -> void:
 	list.clear(); zones.clear(); shards.clear(); discs.clear()
 
 func fire(at: Vector3, vel: Vector3, color: Color, size: float, props: Dictionary) -> void:
-	var s := {pos = at, vel = vel, hostile = false, damage = 10.0, pierce = 0, life = 1.1, owner = null, struck = [], color = color, size = size}
+	var s := {pos = at, vel = vel, hostile = false, damage = 10.0, pierce = 0, life = 1.1, owner = null, struck = [], color = color, size = size, mark = null}
 	s.merge(props, true)
 	s.node = _take("orb", color)
 	s.node.position = at; s.node.scale = Vector3.ONE * size; s.node.reset_physics_interpolation()
@@ -99,6 +99,10 @@ func step(dt: float, slow: float) -> void:
 
 func _step_shot(s: Dictionary, dt: float) -> bool:
 	var from: Vector3 = s.pos
+	# A bolt bends toward the beast it was meant for until it has hit it.
+	if not s.hostile and is_instance_valid(s.mark) and s.mark.alive and s.mark not in s.struck:
+		var way: Vector3 = (s.mark.aim - s.pos).normalized(); var now: Vector3 = s.vel.normalized(); var off := now.angle_to(way)
+		if off > 0.001 and off < 1.2: s.vel = now.slerp(way, minf(1.0, 5.0 * dt / off)) * s.vel.length()
 	s.life -= dt; s.pos += s.vel * dt
 	if s.hostile:
 		s.pos.y = lerpf(s.pos.y, Arena.height(s.pos.x, s.pos.z) + 1.0, 1.0 - exp(-6.0 * dt))
